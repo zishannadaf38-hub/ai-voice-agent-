@@ -1,0 +1,6 @@
+{
+  "name": "Cadence Studio",
+  "description": "Generate expressive single-speaker and dual-speaker voices with custom vocal styles, direction cues, and WAV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
