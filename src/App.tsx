@@ -9,6 +9,11 @@ import {
   estimateSpeechDurationSeconds,
   formatDuration,
   GenerationMode,
+  getLanguageOption,
+  getTrendingVoicePreset,
+  getTrendingVoicesByGender,
+  getVoicePersona,
+  getVoicesByGender,
   HINGLISH_DAY_ONE_SCRIPT,
   insertCueAtCursor,
   PrebuiltVoiceName,
@@ -17,20 +22,28 @@ import {
   selectTtsModel,
   SpeakerConfig,
   STYLE_SUGGESTIONS,
+  TRENDING_REEL_VOICES,
+  TrendingVoicePreset,
   TtsEngineChoice,
   validateSpeechRequest,
   VOCAL_CUES,
+  VOICE_LANGUAGES,
   VOICE_PERSONAS,
+  VoiceBankTab,
+  VoiceGenderFilter,
+  VoiceLanguageId,
 } from './lib/voiceStudio';
 
 const STORAGE_KEY = 'cadence_studio_takes_v1';
-const MAX_STORED_TAKES = 6;
+const MAX_STORED_TAKES = 10;
 
 const FEATURED_HINGLISH_TAKE: VoiceTake = {
   id: 'hinglish-day-one-charon',
   createdAt: '2026-12-08T15:09:00.000Z',
   mode: 'single',
   model: 'gemini-3.8-flash-tts',
+  language: 'hinglish',
+  gender: 'male',
   voiceLabel: 'Charon (Day One Hinglish)',
   styleSummary:
     'Deep, iconic baritone male thriller narrator, slow suspenseful Hinglish pacing',
@@ -86,7 +99,10 @@ export default function App() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [mode, setMode] = useState<GenerationMode>('single');
-  const [engine, setEngine] = useState<TtsEngineChoice>('auto');
+  const [engine, setEngine] = useState<TtsEngineChoice>(SAMPLE_PRESETS[0].engine);
+  const [language, setLanguage] = useState<VoiceLanguageId>(
+    SAMPLE_PRESETS[0].language,
+  );
   const [script, setScript] = useState<string>(SAMPLE_PRESETS[0].script);
   const [singleVoice, setSingleVoice] = useState<PrebuiltVoiceName>(
     SAMPLE_PRESETS[0].singleVoice,
@@ -95,10 +111,10 @@ export default function App() {
     SAMPLE_PRESETS[0].singleStyle,
   );
   const [speakerA, setSpeakerA] = useState<SpeakerConfig>(
-    SAMPLE_PRESETS[3].speakerA,
+    SAMPLE_PRESETS[4].speakerA,
   );
   const [speakerB, setSpeakerB] = useState<SpeakerConfig>(
-    SAMPLE_PRESETS[3].speakerB,
+    SAMPLE_PRESETS[4].speakerB,
   );
 
   const [takes, setTakes] = useState<VoiceTake[]>(() => loadStoredTakes());
@@ -107,8 +123,20 @@ export default function App() {
     return initial[0]?.id ?? null;
   });
   const [takeFilter, setTakeFilter] = useState<TakeFilter>('all');
+  const [voiceBankTab, setVoiceBankTab] = useState<VoiceBankTab>('studio');
+  const [voiceGenderFilter, setVoiceGenderFilter] =
+    useState<VoiceGenderFilter>('all');
+  const [selectedTrendingId, setSelectedTrendingId] = useState<string>(
+    TRENDING_REEL_VOICES[0].id,
+  );
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    voiceName: string;
+  } | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -136,14 +164,66 @@ export default function App() {
     [mode, engine, script, singleStyle],
   );
 
+  const activeLanguage = useMemo(
+    () => getLanguageOption(language),
+    [language],
+  );
+
+  const visiblePersonas = useMemo(
+    () => getVoicesByGender(voiceGenderFilter),
+    [voiceGenderFilter],
+  );
+
+  const visibleTrendingVoices = useMemo(
+    () => getTrendingVoicesByGender(voiceGenderFilter),
+    [voiceGenderFilter],
+  );
+
+  const activeTrendingPreset = useMemo(
+    () => getTrendingVoicePreset(selectedTrendingId),
+    [selectedTrendingId],
+  );
+
   const applyPreset = (preset: SamplePreset) => {
     setMode(preset.mode);
     setEngine(preset.engine);
+    setLanguage(preset.language);
     setScript(preset.script);
     setSingleVoice(preset.singleVoice);
     setSingleStyle(preset.singleStyle);
     setSpeakerA(preset.speakerA);
     setSpeakerB(preset.speakerB);
+    setErrorMessage(null);
+  };
+
+  const handleSelectTrendingVoice = (preset: TrendingVoicePreset) => {
+    setVoiceBankTab('trending');
+    setSelectedTrendingId(preset.id);
+    setSingleVoice(preset.baseVoice);
+    setEngine('expressive');
+    setSingleStyle(preset.stylePrompt);
+    setErrorMessage(null);
+  };
+
+  const handleLoadTrendingSample = (preset: TrendingVoicePreset) => {
+    setMode('single');
+    setVoiceBankTab('trending');
+    setSelectedTrendingId(preset.id);
+    setSingleVoice(preset.baseVoice);
+    setEngine('expressive');
+    setLanguage(preset.sampleLanguage);
+    setSingleStyle(preset.stylePrompt);
+    setScript(preset.sampleScript);
+    setErrorMessage(null);
+  };
+
+  const handleLoadLanguageSample = (langId: VoiceLanguageId) => {
+    const langOpt = getLanguageOption(langId);
+    setMode('single');
+    setEngine('expressive');
+    setLanguage(langId);
+    setScript(langOpt.sampleScript);
+    setSingleStyle(langOpt.sampleStyle);
     setErrorMessage(null);
   };
 
@@ -195,6 +275,7 @@ export default function App() {
     const validation = validateSpeechRequest({
       mode,
       engine,
+      language,
       script,
       singleVoice,
       singleStyle,
@@ -235,10 +316,17 @@ export default function App() {
         createdAt: new Date().toISOString(),
         mode: validation.normalized.mode,
         model: data.model,
+        language: validation.normalized.language,
+        gender:
+          validation.normalized.mode === 'single'
+            ? getVoicePersona(validation.normalized.singleVoice).gender
+            : undefined,
         voiceLabel:
           validation.normalized.mode === 'dual'
             ? `${validation.normalized.speakerA.name} & ${validation.normalized.speakerB.name}`
-            : validation.normalized.singleVoice,
+            : voiceBankTab === 'trending'
+              ? `${activeTrendingPreset.title} (${validation.normalized.singleVoice})`
+              : validation.normalized.singleVoice,
         styleSummary:
           validation.normalized.mode === 'dual'
             ? `${validation.normalized.speakerA.voice} + ${validation.normalized.speakerB.voice}`
@@ -259,6 +347,145 @@ export default function App() {
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleGenerateAllVoices = async () => {
+    setErrorMessage(null);
+
+    const targets =
+      voiceBankTab === 'trending'
+        ? getTrendingVoicesByGender(voiceGenderFilter).map((preset) => ({
+            voice: preset.baseVoice,
+            gender: preset.gender,
+            label: `${preset.title} (${preset.baseVoice})`,
+            progressLabel: preset.title,
+            style: preset.stylePrompt,
+            styleSummary: preset.toneLabel,
+            targetEngine: 'expressive' as TtsEngineChoice,
+          }))
+        : getVoicesByGender(voiceGenderFilter).map((persona) => ({
+            voice: persona.id,
+            gender: persona.gender,
+            label: persona.name,
+            progressLabel: persona.name,
+            style: singleStyle,
+            styleSummary: singleStyle,
+            targetEngine: engine,
+          }));
+
+    if (targets.length === 0) return;
+
+    const firstValidation = validateSpeechRequest({
+      mode: 'single',
+      engine: targets[0].targetEngine,
+      language,
+      script,
+      singleVoice: targets[0].voice,
+      singleStyle: targets[0].style,
+      speakerA,
+      speakerB,
+    });
+
+    if (!firstValidation.ok) {
+      setErrorMessage(firstValidation.error);
+      return;
+    }
+
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setIsGenerating(true);
+
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        if (controller.signal.aborted) break;
+        const target = targets[i];
+        setBatchProgress({
+          current: i + 1,
+          total: targets.length,
+          voiceName: target.progressLabel,
+        });
+
+        const validation = validateSpeechRequest({
+          mode: 'single',
+          engine: target.targetEngine,
+          language,
+          script,
+          singleVoice: target.voice,
+          singleStyle: target.style,
+          speakerA,
+          speakerB,
+        });
+        if (!validation.ok) continue;
+
+        const response = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify(validation.normalized),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          setErrorMessage(
+            data?.error ||
+              `Failed while generating ${target.progressLabel}. Completed ${i} of ${targets.length}.`,
+          );
+          break;
+        }
+
+        const wavBytes = base64ToUint8Array(data.audioBase64);
+        const peaks = extractWavPeaks(wavBytes, 56);
+        const newTake: VoiceTake = {
+          id:
+            typeof crypto !== 'undefined' && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `${Date.now()}-${i}-${target.voice}`,
+          createdAt: new Date().toISOString(),
+          mode: 'single',
+          model: data.model,
+          language: validation.normalized.language,
+          gender: target.gender,
+          voiceLabel: target.label,
+          styleSummary: target.styleSummary || validation.normalized.singleStyle,
+          scriptPreview: validation.normalized.script.replace(/\s+/g, ' '),
+          durationSeconds: Number(data.durationSeconds) || 1,
+          byteLength: Number(data.byteLength) || wavBytes.length,
+          audioBase64: data.audioBase64,
+          peaks,
+        };
+
+        setTakes((prev) => [newTake, ...prev]);
+        setActiveTakeId(newTake.id);
+
+        if (i < targets.length - 1 && !controller.signal.aborted) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 600);
+            controller.signal.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+          });
+        }
+      }
+    } catch (err: unknown) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setErrorMessage(
+          'Network error while generating voices. Check your connection and try again.',
+        );
+      }
+    } finally {
+      batchAbortRef.current = null;
+      setBatchProgress(null);
+      setIsGenerating(false);
+    }
+  };
+
+  const handleCancelBatch = () => {
+    batchAbortRef.current?.abort();
   };
 
   const handleDeleteTake = (id: string) => {
@@ -372,10 +599,72 @@ export default function App() {
                 )}
               </div>
 
+              {/* Language Selector: Urdu, Hindi, Hinglish & Indian Regional Languages */}
+              <div className="mt-5 flex flex-col gap-3 border-b border-slate-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label
+                    htmlFor="voice-language-select"
+                    className="text-xs font-semibold text-slate-700 whitespace-nowrap"
+                  >
+                    Language
+                  </label>
+                  <select
+                    id="voice-language-select"
+                    value={language}
+                    onChange={(e) => {
+                      const nextLang = e.target.value as VoiceLanguageId;
+                      setLanguage(nextLang);
+                      setErrorMessage(null);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  >
+                    {VOICE_LANGUAGES.map((lang) => (
+                      <option key={lang.id} value={lang.id}>
+                        {lang.label} — {lang.nativeLabel}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => handleLoadLanguageSample(language)}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Load {activeLanguage.label} Sample
+                  </button>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Quick language shortcuts"
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 self-start sm:self-auto"
+                >
+                  {(['hinglish', 'hindi', 'urdu'] as VoiceLanguageId[]).map(
+                    (langId) => {
+                      const opt = getLanguageOption(langId);
+                      return (
+                        <button
+                          key={langId}
+                          type="button"
+                          onClick={() => handleLoadLanguageSample(langId)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            language === langId
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+
               {/* Sample Starters */}
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-medium text-slate-500 mr-1">
-                  Samples:
+                  Presets:
                 </span>
                 {SAMPLE_PRESETS.map((preset) => (
                   <button
@@ -399,6 +688,8 @@ export default function App() {
                     {mode === 'dual' ? 'Dialogue Script' : 'Spoken Script'}
                   </label>
                   <div className="flex items-center gap-2 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                    <span>{activeLanguage.label}</span>
+                    <span aria-hidden="true">·</span>
                     <span>{script.length.toLocaleString()} / 4,000 chars</span>
                     <span aria-hidden="true">·</span>
                     <span>Est. {formatDuration(estimatedSeconds)}</span>
@@ -408,6 +699,7 @@ export default function App() {
                 <textarea
                   ref={textareaRef}
                   id="voice-script-input"
+                  dir={activeLanguage.direction}
                   rows={6}
                   value={script}
                   onChange={(e) => {
@@ -417,9 +709,13 @@ export default function App() {
                   placeholder={
                     mode === 'dual'
                       ? `${speakerA.name}: Welcome to the show!\n${speakerB.name}: Glad to be here |yeah|.`
-                      : 'Write or paste the text you want spoken aloud...'
+                      : activeLanguage.direction === 'rtl'
+                        ? 'اردو یا کسی بھی ہندوستانی زبان میں اسکرپٹ لکھیں...'
+                        : 'Write or paste the text you want spoken aloud...'
                   }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
+                  className={`w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 ${
+                    activeLanguage.direction === 'rtl' ? 'text-right' : ''
+                  }`}
                 />
 
                 {/* Cue Insertion Strip */}
@@ -483,71 +779,244 @@ export default function App() {
               <div className="mt-6 border-t border-slate-100 pt-6">
                 {mode === 'single' ? (
                   <div>
-                    <div className="flex items-baseline justify-between mb-3">
-                      <h2 className="font-display text-sm font-semibold text-slate-900">
-                        Voice Persona
-                      </h2>
-                      <span className="text-xs text-slate-500">
-                        Select 1 of 5 studio voices
-                      </span>
-                    </div>
+                    <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-baseline gap-2">
+                          <h2 className="font-display text-sm font-semibold text-slate-900">
+                            Voice Persona
+                          </h2>
+                          <span className="text-xs text-slate-500">
+                            {voiceBankTab === 'trending'
+                              ? visibleTrendingVoices.length
+                              : visiblePersonas.length}{' '}
+                            available
+                          </span>
+                        </div>
 
-                    <div
-                      role="radiogroup"
-                      aria-label="Single speaker voice"
-                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-                    >
-                      {VOICE_PERSONAS.map((persona, index) => {
-                        const selected = singleVoice === persona.id;
-                        const isLastOdd = index === VOICE_PERSONAS.length - 1;
-                        return (
+                        <div
+                          role="group"
+                          aria-label="Voice bank"
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+                        >
                           <button
-                            key={persona.id}
                             type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            onClick={() => setSingleVoice(persona.id)}
-                            className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-colors ${
-                              isLastOdd
-                                ? 'sm:col-span-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
-                                : ''
-                            } ${
-                              selected
-                                ? 'border-[#2563EB] bg-[#2563EB]/[0.04]'
-                                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                            onClick={() => setVoiceBankTab('studio')}
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                              voiceBankTab === 'studio'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
-                            <div
-                              className={`flex items-center justify-between gap-2 ${
-                                isLastOdd ? 'sm:justify-start sm:gap-3' : 'w-full'
-                              }`}
-                            >
-                              <span className="text-sm font-semibold text-slate-900">
-                                {persona.name}
-                              </span>
-                              <span className="text-xs text-slate-500">
-                                {persona.register}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-xs text-slate-600 ${
-                                isLastOdd ? 'mt-1 sm:mt-0' : 'mt-1'
-                              }`}
-                            >
-                              {persona.character}
-                            </span>
+                            Studio Cast
                           </button>
-                        );
-                      })}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoiceBankTab('trending');
+                              const matching =
+                                getTrendingVoicesByGender(voiceGenderFilter);
+                              const chosen =
+                                matching.find((v) => v.id === selectedTrendingId) ??
+                                matching[0] ??
+                                TRENDING_REEL_VOICES[0];
+                              setSelectedTrendingId(chosen.id);
+                              setSingleVoice(chosen.baseVoice);
+                              setEngine('expressive');
+                              setSingleStyle(chosen.stylePrompt);
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                              voiceBankTab === 'trending'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Trending Reels
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label="Filter voices by gender"
+                        className="inline-flex items-center gap-1 self-start rounded-lg bg-slate-100 p-1 sm:self-auto"
+                      >
+                        {(
+                          [
+                            { id: 'all', label: 'All (5)' },
+                            { id: 'male', label: 'Male (3)' },
+                            { id: 'female', label: 'Female (2)' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setVoiceGenderFilter(tab.id);
+                              if (voiceBankTab === 'trending') {
+                                const matchingTrending =
+                                  getTrendingVoicesByGender(tab.id);
+                                if (
+                                  matchingTrending.length > 0 &&
+                                  !matchingTrending.some(
+                                    (m) => m.id === selectedTrendingId,
+                                  )
+                                ) {
+                                  const nextPreset = matchingTrending[0];
+                                  setSelectedTrendingId(nextPreset.id);
+                                  setSingleVoice(nextPreset.baseVoice);
+                                  setEngine('expressive');
+                                  setSingleStyle(nextPreset.stylePrompt);
+                                }
+                              } else {
+                                const matching = getVoicesByGender(tab.id);
+                                if (
+                                  matching.length > 0 &&
+                                  !matching.some((m) => m.id === singleVoice)
+                                ) {
+                                  setSingleVoice(matching[0].id);
+                                }
+                              }
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                              voiceGenderFilter === tab.id
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="mt-5">
-                      <label
-                        htmlFor="single-style-input"
-                        className="block text-sm font-semibold text-slate-900 mb-1.5"
+                    {voiceBankTab === 'studio' ? (
+                      <div
+                        role="radiogroup"
+                        aria-label="Single speaker voice"
+                        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
                       >
-                        Delivery Style &amp; Pacing
-                      </label>
+                        {visiblePersonas.map((persona, index) => {
+                          const selected = singleVoice === persona.id;
+                          const isLastOdd =
+                            visiblePersonas.length % 2 === 1 &&
+                            index === visiblePersonas.length - 1;
+                          const genderLabel =
+                            persona.gender === 'male' ? 'Male' : 'Female';
+                          return (
+                            <button
+                              key={persona.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => setSingleVoice(persona.id)}
+                              className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-colors ${
+                                isLastOdd
+                                  ? 'sm:col-span-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
+                                  : ''
+                              } ${
+                                selected
+                                  ? 'border-[#2563EB] bg-[#2563EB]/[0.04]'
+                                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                              }`}
+                            >
+                              <div
+                                className={`flex items-center justify-between gap-2 ${
+                                  isLastOdd ? 'sm:justify-start sm:gap-3' : 'w-full'
+                                }`}
+                              >
+                                <span className="text-sm font-semibold text-slate-900">
+                                  {persona.name}
+                                </span>
+                                <span className="text-xs text-slate-500">
+                                  {genderLabel} · {persona.register}
+                                </span>
+                              </div>
+                              <span
+                                className={`text-xs text-slate-600 ${
+                                  isLastOdd ? 'mt-1 sm:mt-0' : 'mt-1'
+                                }`}
+                              >
+                                {persona.character}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div
+                        role="radiogroup"
+                        aria-label="Trending Reel voices"
+                        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+                      >
+                        {visibleTrendingVoices.map((preset, index) => {
+                          const selected = selectedTrendingId === preset.id;
+                          const isLastOdd =
+                            visibleTrendingVoices.length % 2 === 1 &&
+                            index === visibleTrendingVoices.length - 1;
+                          const genderLabel =
+                            preset.gender === 'male' ? 'Male' : 'Female';
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => handleSelectTrendingVoice(preset)}
+                              className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-colors ${
+                                isLastOdd
+                                  ? 'sm:col-span-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
+                                  : ''
+                              } ${
+                                selected
+                                  ? 'border-[#2563EB] bg-[#2563EB]/[0.04]'
+                                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                              }`}
+                            >
+                              <div
+                                className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 ${
+                                  isLastOdd ? 'sm:justify-start sm:gap-3' : 'w-full'
+                                }`}
+                              >
+                                <span className="text-sm font-semibold text-slate-900">
+                                  {preset.title}
+                                </span>
+                                <span className="text-xs text-slate-500">
+                                  {genderLabel} · {preset.baseVoice} · {preset.toneLabel}
+                                </span>
+                              </div>
+                              <span
+                                className={`text-xs text-slate-600 ${
+                                  isLastOdd ? 'mt-1 sm:mt-0' : 'mt-1'
+                                }`}
+                              >
+                                {preset.bestFor}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mt-5">
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="single-style-input"
+                          className="block text-sm font-semibold text-slate-900"
+                        >
+                          Delivery Style &amp; Pacing
+                        </label>
+                        {voiceBankTab === 'trending' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleLoadTrendingSample(activeTrendingPreset)
+                            }
+                            className="text-xs font-medium text-[#2563EB] hover:underline underline-offset-4 whitespace-nowrap"
+                          >
+                            Load {activeTrendingPreset.title} Sample Script
+                          </button>
+                        )}
+                      </div>
                       <input
                         id="single-style-input"
                         type="text"
@@ -627,7 +1096,7 @@ export default function App() {
                           >
                             {VOICE_PERSONAS.map((v) => (
                               <option key={v.id} value={v.id}>
-                                {v.name} — {v.register}
+                                {v.name} ({v.gender === 'male' ? 'Male' : 'Female'}) — {v.register}
                               </option>
                             ))}
                           </select>
@@ -700,7 +1169,7 @@ export default function App() {
                           >
                             {VOICE_PERSONAS.map((v) => (
                               <option key={v.id} value={v.id}>
-                                {v.name} — {v.register}
+                                {v.name} ({v.gender === 'male' ? 'Male' : 'Female'}) — {v.register}
                               </option>
                             ))}
                           </select>
@@ -747,33 +1216,70 @@ export default function App() {
               )}
 
               {/* Submit Action */}
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
-                <p className="text-xs text-slate-500">
+              <div className="mt-6 flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <p className="min-w-0 truncate text-xs text-slate-500 sm:flex-1">
                   {mode === 'dual'
-                    ? `Casting ${speakerA.name || 'Speaker 1'} (${speakerA.voice}) & ${speakerB.name || 'Speaker 2'} (${speakerB.voice})`
-                    : `Voice: ${singleVoice}${singleStyle ? ` · ${singleStyle}` : ''}`}
+                    ? `${activeLanguage.label} · Casting ${speakerA.name || 'Speaker 1'} (${speakerA.voice}) & ${speakerB.name || 'Speaker 2'} (${speakerB.voice})`
+                    : voiceBankTab === 'trending'
+                      ? `${activeLanguage.label} · ${activeTrendingPreset.title} (${activeTrendingPreset.baseVoice} · ${activeTrendingPreset.gender === 'male' ? 'Male' : 'Female'})`
+                      : `${activeLanguage.label} · ${singleVoice} (${getVoicePersona(singleVoice).gender === 'male' ? 'Male' : 'Female'})${singleStyle ? ` · ${singleStyle}` : ''}`}
                 </p>
 
-                <button
-                  type="submit"
-                  disabled={isGenerating}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#2563EB] px-6 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      Synthesizing voice...
-                    </>
-                  ) : (
-                    <>
-                      <AudioLines className="h-4 w-4" aria-hidden="true" />
-                      Generate Voice
-                    </>
+                <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+                  {mode === 'single' && !batchProgress && (
+                    <button
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={handleGenerateAllVoices}
+                      className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+                    >
+                      {voiceBankTab === 'trending'
+                        ? voiceGenderFilter === 'all'
+                          ? 'Generate All Trending (5)'
+                          : voiceGenderFilter === 'male'
+                            ? 'Generate Trending Male (3)'
+                            : 'Generate Trending Female (2)'
+                        : voiceGenderFilter === 'all'
+                          ? 'Generate All (5)'
+                          : voiceGenderFilter === 'male'
+                            ? 'Generate All Male (3)'
+                            : 'Generate All Female (2)'}
+                    </button>
                   )}
-                </button>
+
+                  {batchProgress && (
+                    <button
+                      type="button"
+                      onClick={handleCancelBatch}
+                      className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Cancel
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isGenerating}
+                    className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#2563EB] px-6 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        {batchProgress
+                          ? `Generating ${batchProgress.current}/${batchProgress.total} (${batchProgress.voiceName})...`
+                          : 'Synthesizing voice...'}
+                      </>
+                    ) : (
+                      <>
+                        <AudioLines className="h-4 w-4" aria-hidden="true" />
+                        Generate Voice
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
 
@@ -797,7 +1303,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* Voice Cast Roster */}
+        {/* Voice Cast & Trending Reel Reference */}
         <section
           id="voice-cast"
           aria-label="Voice cast roster"
@@ -808,7 +1314,7 @@ export default function App() {
               Voice Cast Reference
             </h2>
             <p className="text-xs text-slate-500">
-              Five studio-calibrated voices available for single narration or dialogue
+              Studio-calibrated voices and trending Reel styles for single narration or dialogue
             </p>
           </div>
 
@@ -824,7 +1330,7 @@ export default function App() {
                       {persona.name}
                     </span>
                     <span className="text-xs text-slate-500">
-                      {persona.register} · {persona.character}
+                      {persona.gender === 'male' ? 'Male' : 'Female'} · {persona.register} · {persona.character}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">
@@ -836,6 +1342,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setMode('single');
+                    setVoiceBankTab('studio');
                     setSingleVoice(persona.id);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
@@ -845,6 +1352,50 @@ export default function App() {
                 </button>
               </div>
             ))}
+          </div>
+
+          <div className="mt-6 border-t border-slate-200 pt-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                Trending Reel Voices
+              </h3>
+              <p className="text-xs text-slate-500">
+                Viral social-reel vocal styles crafted with close-mic expressive direction
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {TRENDING_REEL_VOICES.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {preset.title}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {preset.gender === 'male' ? 'Male' : 'Female'} · {preset.baseVoice} · {preset.toneLabel}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Best for {preset.bestFor}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleLoadTrendingSample(preset);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="self-start rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 sm:self-center"
+                  >
+                    Use {preset.title}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 

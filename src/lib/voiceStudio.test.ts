@@ -1,14 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildEffectiveSpeechStyle,
   cleanTimestampedScript,
   estimateSpeechDurationSeconds,
   formatDuration,
+  getLanguageOption,
+  getTrendingVoicePreset,
+  getTrendingVoicesByGender,
+  getVoicePersona,
+  getVoicesByGender,
   insertCueAtCursor,
   parseDialogueLines,
   parseWavDurationSeconds,
   selectTtsModel,
+  TRENDING_REEL_VOICES,
   validateSpeechRequest,
+  VOICE_LANGUAGES,
 } from './voiceStudio';
 
 test('validateSpeechRequest rejects empty script', () => {
@@ -130,4 +138,53 @@ test('cleanTimestampedScript strips bracket timestamps, headers, and formats upp
       'Maine darwaza band kiya. Phir chain lagayi.',
     ].join('\n'),
   );
+});
+
+test('VOICE_LANGUAGES includes Urdu (RTL), Hindi, and Indian regional languages', () => {
+  const ids = VOICE_LANGUAGES.map((l) => l.id);
+  for (const required of ['urdu', 'hindi', 'hinglish', 'bengali', 'tamil', 'telugu', 'marathi', 'gujarati', 'kannada', 'malayalam', 'punjabi']) {
+    assert.ok(ids.includes(required as typeof ids[number]), `Missing language ${required}`);
+  }
+  assert.equal(getLanguageOption('urdu').direction, 'rtl');
+  assert.equal(getLanguageOption('hindi').direction, 'ltr');
+});
+
+test('buildEffectiveSpeechStyle merges language cue without duplicating language name', () => {
+  const urduDefault = buildEffectiveSpeechStyle('', 'urdu');
+  assert.match(urduDefault, /Urdu/i);
+
+  const hindiCombined = buildEffectiveSpeechStyle('Deep baritone narrator', 'hindi');
+  assert.match(hindiCombined, /Hindi/i);
+  assert.match(hindiCombined, /Deep baritone narrator/);
+
+  const alreadyMentioned = buildEffectiveSpeechStyle('Calm Urdu storyteller', 'urdu');
+  assert.equal(alreadyMentioned, 'Calm Urdu storyteller');
+});
+
+test('getVoicesByGender filters male, female, and all studio voices accurately', () => {
+  const all = getVoicesByGender('all');
+  const males = getVoicesByGender('male');
+  const females = getVoicesByGender('female');
+
+  assert.equal(all.length, 5);
+  assert.equal(males.length, 3);
+  assert.equal(females.length, 2);
+  assert.ok(males.every((v) => v.gender === 'male'));
+  assert.ok(females.every((v) => v.gender === 'female'));
+  assert.equal(getVoicePersona('Charon').gender, 'male');
+  assert.equal(getVoicePersona('Kore').gender, 'female');
+});
+
+test('getTrendingVoicesByGender returns male and female viral Reel presets', () => {
+  const all = getTrendingVoicesByGender('all');
+  const males = getTrendingVoicesByGender('male');
+  const females = getTrendingVoicesByGender('female');
+
+  assert.equal(all.length, TRENDING_REEL_VOICES.length);
+  assert.equal(males.length, 3);
+  assert.equal(females.length, 2);
+  assert.ok(males.every((v) => v.gender === 'male'));
+  assert.ok(females.every((v) => v.gender === 'female'));
+  assert.equal(getTrendingVoicePreset('dark-mystery-reel').baseVoice, 'Fenrir');
+  assert.equal(getTrendingVoicePreset('nonexistent').id, TRENDING_REEL_VOICES[0].id);
 });

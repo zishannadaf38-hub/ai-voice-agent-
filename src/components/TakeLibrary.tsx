@@ -1,5 +1,5 @@
 import { Play, Trash2 } from 'lucide-react';
-import { formatDuration } from '../lib/voiceStudio';
+import { formatDuration, getLanguageOption } from '../lib/voiceStudio';
 import { formatBytes } from '../lib/audioWaveform';
 import { VoiceTake } from './AudioMonitor';
 
@@ -89,10 +89,18 @@ export function TakeLibrary({
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="font-medium text-slate-900">
                       {take.voiceLabel}
                     </span>
+                    {take.gender && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{take.gender === 'male' ? 'Male' : 'Female'}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>{getLanguageOption(take.language).label}</span>
                     <span aria-hidden="true">·</span>
                     <span>{take.mode === 'dual' ? 'Dialogue' : 'Single'}</span>
                     <span aria-hidden="true">·</span>

@@ -4,12 +4,53 @@ export type GenerationMode = 'single' | 'dual';
 export type TtsEngineChoice = 'auto' | 'standard' | 'expressive';
 export type TtsModelId = 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
 
+export type VoiceLanguageId =
+  | 'hinglish'
+  | 'hindi'
+  | 'urdu'
+  | 'bengali'
+  | 'tamil'
+  | 'telugu'
+  | 'marathi'
+  | 'gujarati'
+  | 'kannada'
+  | 'malayalam'
+  | 'punjabi'
+  | 'english';
+
+export interface VoiceLanguageOption {
+  id: VoiceLanguageId;
+  label: string;
+  nativeLabel: string;
+  direction: 'ltr' | 'rtl';
+  pronunciationCue: string;
+  sampleScript: string;
+  sampleStyle: string;
+}
+
+export type VoiceGender = 'male' | 'female';
+export type VoiceGenderFilter = 'all' | VoiceGender;
+export type VoiceBankTab = 'studio' | 'trending';
+
 export interface VoicePersona {
   id: PrebuiltVoiceName;
   name: PrebuiltVoiceName;
+  gender: VoiceGender;
   register: string;
   character: string;
   bestFor: string;
+}
+
+export interface TrendingVoicePreset {
+  id: string;
+  title: string;
+  gender: VoiceGender;
+  baseVoice: PrebuiltVoiceName;
+  toneLabel: string;
+  bestFor: string;
+  stylePrompt: string;
+  sampleLanguage: VoiceLanguageId;
+  sampleScript: string;
 }
 
 export interface VocalCue {
@@ -28,6 +69,7 @@ export interface SpeakerConfig {
 export interface SpeechGenerationInput {
   mode: GenerationMode;
   engine?: TtsEngineChoice;
+  language?: VoiceLanguageId;
   script: string;
   singleVoice: PrebuiltVoiceName;
   singleStyle: string;
@@ -46,6 +88,7 @@ export interface SamplePreset {
   title: string;
   mode: GenerationMode;
   engine: TtsEngineChoice;
+  language: VoiceLanguageId;
   summary: string;
   singleVoice: PrebuiltVoiceName;
   singleStyle: string;
@@ -54,17 +97,158 @@ export interface SamplePreset {
   script: string;
 }
 
+export const VOICE_LANGUAGES: VoiceLanguageOption[] = [
+  {
+    id: 'hinglish',
+    label: 'Hinglish',
+    nativeLabel: 'Hindi-English (Roman)',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Indian Hinglish pronunciation and cadence',
+    sampleScript:
+      'Pehla din. Siren baja, aur sab bole, bas ek drill hai. <breath> Phir news channel par sirf static reh gaya.',
+    sampleStyle: 'Deep, iconic baritone male thriller narrator, slow suspenseful Hinglish pacing',
+  },
+  {
+    id: 'hindi',
+    label: 'Hindi',
+    nativeLabel: 'हिन्दी',
+    direction: 'ltr',
+    pronunciationCue: 'Clear native Hindi (Devanagari) pronunciation and natural intonation',
+    sampleScript:
+      'पहला दिन। सायरन बजा, और सब बोले, बस एक ड्रिल है। <breath> फिर न्यूज़ चैनल पर सिर्फ़ सन्नाटा रह गया। शहर सोया नहीं है, वो सुन रहा है।',
+    sampleStyle: 'Deep, grounded male Hindi narrator with measured suspenseful pauses',
+  },
+  {
+    id: 'urdu',
+    label: 'Urdu',
+    nativeLabel: 'اردو',
+    direction: 'rtl',
+    pronunciationCue: 'Refined native Urdu (Nastaliq) diction, soft qaaf/khay articulation, and poetic cadence',
+    sampleScript:
+      'پہلا دن۔ سائرن بجا، اور سب نے کہا یہ صرف ایک مشق ہے۔ <breath> پھر خبریں بند ہو گئیں۔ خاموشی پر کبھی بھروسہ مت کرو، شہر جاگ رہا ہے۔',
+    sampleStyle: 'Deep, expressive male Urdu storyteller with measured, atmospheric pauses',
+  },
+  {
+    id: 'bengali',
+    label: 'Bengali',
+    nativeLabel: 'বাংলা',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Bengali pronunciation, clear vowel resonance, and storytelling rhythm',
+    sampleScript:
+      'রাত গভীর হচ্ছে, আর দূরের রাস্তায় শুধু হালকা বৃষ্টির শব্দ। <breath> জানালার বাইরে শহরটা যেন নিঃশ্বাস চেপে অপেক্ষা করছে।',
+    sampleStyle: 'Warm, atmospheric Bengali narrator with unhurried pacing',
+  },
+  {
+    id: 'tamil',
+    label: 'Tamil',
+    nativeLabel: 'தமிழ்',
+    direction: 'ltr',
+    pronunciationCue: 'Clear native Tamil pronunciation and balanced syllable rhythm',
+    sampleScript:
+      'முதல் நாள். நகரம் முழுவதும் அமைதியாக இருந்தது. <breath> ஆனால் அந்த அமைதிக்குள் ஒரு எதிர்பார்ப்பு ஒளிந்திருந்தது.',
+    sampleStyle: 'Clear, poised Tamil narrator with calm cinematic delivery',
+  },
+  {
+    id: 'telugu',
+    label: 'Telugu',
+    nativeLabel: 'తెలుగు',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Telugu pronunciation with smooth melodic phrasing',
+    sampleScript:
+      'మొదటి రోజు. వీధులన్నీ నిశ్శబ్దంగా ఉన్నాయి. <breath> కానీ దూరం నుంచి ఒక చిన్న శబ్దం వినిపించింది.',
+    sampleStyle: 'Grounded Telugu narrator with steady, expressive pacing',
+  },
+  {
+    id: 'marathi',
+    label: 'Marathi',
+    nativeLabel: 'मराठी',
+    direction: 'ltr',
+    pronunciationCue: 'Clear native Marathi pronunciation and crisp consonant articulation',
+    sampleScript:
+      'पहिला दिवस. संपूर्ण शहर शांत झाले होते. <breath> पण त्या शांततेतही एक वेगळीच चाहूल होती.',
+    sampleStyle: 'Confident, resonant Marathi narrator with deliberate pacing',
+  },
+  {
+    id: 'gujarati',
+    label: 'Gujarati',
+    nativeLabel: 'ગુજરાતી',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Gujarati pronunciation and warm conversational flow',
+    sampleScript:
+      'પહેલો દિવસ. આખું શહેર શાંત હતું. <breath> છતાં દૂરથી કોઈ અવાજ ધીમે ધીમે નજીક આવી રહ્યો હતો.',
+    sampleStyle: 'Warm, clear Gujarati storyteller with natural pauses',
+  },
+  {
+    id: 'kannada',
+    label: 'Kannada',
+    nativeLabel: 'ಕನ್ನಡ',
+    direction: 'ltr',
+    pronunciationCue: 'Clear native Kannada pronunciation and measured diction',
+    sampleScript:
+      'ಮೊದಲ ದಿನ. ಇಡೀ ನಗರ ನಿಶ್ಯಬ್ದವಾಗಿತ್ತು. <breath> ಆದರೆ ಕತ್ತಲೆಯಲ್ಲಿ ಯಾರೋ ನಡೆದು ಬರುತ್ತಿರುವ ಸದ್ದು ಕೇಳಿಸಿತು.',
+    sampleStyle: 'Measured, authoritative Kannada narrator',
+  },
+  {
+    id: 'malayalam',
+    label: 'Malayalam',
+    nativeLabel: 'മലയാളം',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Malayalam pronunciation and smooth rhythmic articulation',
+    sampleScript:
+      'ഒന്നാം ദിവസം. നഗരം മുഴുവൻ നിശബ്ദമായിരുന്നു. <breath> പക്ഷേ ആ ഇരുട്ടിൽ ആരോ കാത്തിരിക്കുന്നുണ്ടായിരുന്നു.',
+    sampleStyle: 'Calm, expressive Malayalam narrator with natural pauses',
+  },
+  {
+    id: 'punjabi',
+    label: 'Punjabi',
+    nativeLabel: 'ਪੰਜਾਬੀ',
+    direction: 'ltr',
+    pronunciationCue: 'Natural Punjabi pronunciation, warm tone, and clear emphasis',
+    sampleScript:
+      'ਪਹਿਲਾ ਦਿਨ। ਸੜਕਾਂ ਤੇ ਪੂਰੀ ਚੁੱਪ ਸੀ। <breath> ਪਰ ਦੂਰੋਂ ਕਿਸੇ ਕਦਮਾਂ ਦੀ ਆਵਾਜ਼ ਹੌਲੀ-ਹੌਲੀ ਨੇੜੇ ਆ ਰਹੀ ਸੀ।',
+    sampleStyle: 'Rich, grounded Punjabi narrator with steady suspenseful pacing',
+  },
+  {
+    id: 'english',
+    label: 'English',
+    nativeLabel: 'English',
+    direction: 'ltr',
+    pronunciationCue: 'Clear, natural studio English pronunciation',
+    sampleScript:
+      'Before sunrise reaches the ridge, <breath> the weather station already records its first shift in pressure.',
+    sampleStyle: 'Warm, unhurried documentary narrator',
+  },
+];
+
+export const VALID_LANGUAGE_IDS = new Set<VoiceLanguageId>(
+  VOICE_LANGUAGES.map((l) => l.id),
+);
+
+export function getLanguageOption(id?: VoiceLanguageId): VoiceLanguageOption {
+  return VOICE_LANGUAGES.find((l) => l.id === id) ?? VOICE_LANGUAGES[0];
+}
+
 export const VOICE_PERSONAS: VoicePersona[] = [
   {
     id: 'Kore',
     name: 'Kore',
+    gender: 'female',
     register: 'Warm mezzo-alto',
     character: 'Clear, poised, articulate',
     bestFor: 'Narration, product walkthroughs, podcast co-hosting',
   },
   {
+    id: 'Zephyr',
+    name: 'Zephyr',
+    gender: 'female',
+    register: 'Light soprano',
+    character: 'Airy, gentle, reassuring',
+    bestFor: 'Guided meditation, accessibility readers, warm assistants',
+  },
+  {
     id: 'Puck',
     name: 'Puck',
+    gender: 'male',
     register: 'Bright tenor',
     character: 'Upbeat, agile, conversational',
     bestFor: 'Podcast hosting, lively explainers, dialogue leads',
@@ -72,6 +256,7 @@ export const VOICE_PERSONAS: VoicePersona[] = [
   {
     id: 'Charon',
     name: 'Charon',
+    gender: 'male',
     register: 'Deep baritone',
     character: 'Measured, grounded, authoritative',
     bestFor: 'Documentaries, announcements, calm briefings',
@@ -79,18 +264,100 @@ export const VOICE_PERSONAS: VoicePersona[] = [
   {
     id: 'Fenrir',
     name: 'Fenrir',
+    gender: 'male',
     register: 'Rich low-mid',
     character: 'Expressive, resonant, dramatic',
     bestFor: 'Audio fiction, trailers, character voice design',
   },
+];
+
+export function getVoicesByGender(filter: VoiceGenderFilter): VoicePersona[] {
+  if (filter === 'all') return VOICE_PERSONAS;
+  return VOICE_PERSONAS.filter((v) => v.gender === filter);
+}
+
+export function getVoicePersona(id: PrebuiltVoiceName): VoicePersona {
+  return VOICE_PERSONAS.find((v) => v.id === id) ?? VOICE_PERSONAS[0];
+}
+
+export const TRENDING_REEL_VOICES: TrendingVoicePreset[] = [
   {
-    id: 'Zephyr',
-    name: 'Zephyr',
-    register: 'Light soprano',
-    character: 'Airy, gentle, reassuring',
-    bestFor: 'Guided meditation, accessibility readers, warm assistants',
+    id: 'viral-deep-motivation',
+    title: 'Deep Viral Motivation',
+    gender: 'male',
+    baseVoice: 'Charon',
+    toneLabel: 'Heavy close-mic baritone',
+    bestFor: 'Mindset, gym, quotes & viral storytelling Reels',
+    stylePrompt:
+      'Close-mic studio condenser warmth, deep resonant male baritone narrator, dramatic short pauses after every sentence, bold punchy viral reel delivery',
+    sampleLanguage: 'hinglish',
+    sampleScript:
+      'Ek baat yaad rakhna. <breath> Jo aaj tumhari mehnat par has rahe hain, kal wahi tumhari kahani doosron ko sunayenge. Bas rukna mat.',
+  },
+  {
+    id: 'dark-mystery-reel',
+    title: 'Dark Mystery Narrator',
+    gender: 'male',
+    baseVoice: 'Fenrir',
+    toneLabel: 'Suspenseful low gravel',
+    bestFor: 'Horror, dark psychology & true-story Reels',
+    stylePrompt:
+      'Intimate close-mic eerie male thriller voice, low gravel resonance, slow suspenseful pacing with tense breaths and chilling emphasis',
+    sampleLanguage: 'hinglish',
+    sampleScript:
+      'Raat ke theek teen baje, <breath> agar achanak tumhari aankh khule, toh sheeshe ki taraf bilkul mat dekhna.',
+  },
+  {
+    id: 'fast-viral-hook',
+    title: 'Fast Scroll-Stopper Hook',
+    gender: 'male',
+    baseVoice: 'Puck',
+    toneLabel: 'High-energy punchy tenor',
+    bestFor: 'Tech tricks, AI facts & 3-second Reel hooks',
+    stylePrompt:
+      'Bright, urgent social reel creator voice, energetic upbeat male tenor, crisp fast pacing with punchy upward inflection on hook words',
+    sampleLanguage: 'hinglish',
+    sampleScript:
+      'Ruko! Scroll mat karo. <gasp> Yeh ek chhoti si trick tumhare roz ke do ghante bacha sakti hai, aakhri tak zaroor sunna.',
+  },
+  {
+    id: 'soft-aesthetic-shayari',
+    title: 'Soft Aesthetic Shayari',
+    gender: 'female',
+    baseVoice: 'Zephyr',
+    toneLabel: 'Intimate breathy soprano',
+    bestFor: 'Late-night shayari, poetry & aesthetic Reels',
+    stylePrompt:
+      'Warm close-mic intimate female voice, soft breathy poetic cadence, gentle melancholic pauses, soothing midnight aesthetic reel delivery',
+    sampleLanguage: 'hinglish',
+    sampleScript:
+      'Kuch baatein lafzon mein nahi aati. <breath> Bas aankhon ki khamoshi aur raat ka sukoon sab kuch keh jaata hai.',
+  },
+  {
+    id: 'crisp-storytime-host',
+    title: 'Crisp Storytime Host',
+    gender: 'female',
+    baseVoice: 'Kore',
+    toneLabel: 'Polished studio alto',
+    bestFor: 'Luxury brand breakdowns & creator storytime Reels',
+    stylePrompt:
+      'Crisp studio-compressed female creator voice, confident conversational storytelling pace, bright presence, clear engaging reel hook delivery',
+    sampleLanguage: 'hinglish',
+    sampleScript:
+      'Kya aapne kabhi socha hai ke duniya ke sabse bade luxury brands ads se zyada khamoshi par kyun kharch karte hain? <breath> Chaliye samajhte hain.',
   },
 ];
+
+export function getTrendingVoicesByGender(
+  filter: VoiceGenderFilter,
+): TrendingVoicePreset[] {
+  if (filter === 'all') return TRENDING_REEL_VOICES;
+  return TRENDING_REEL_VOICES.filter((v) => v.gender === filter);
+}
+
+export function getTrendingVoicePreset(id: string): TrendingVoicePreset {
+  return TRENDING_REEL_VOICES.find((v) => v.id === id) ?? TRENDING_REEL_VOICES[0];
+}
 
 export const VALID_VOICE_NAMES = new Set<PrebuiltVoiceName>(
   VOICE_PERSONAS.map((v) => v.id),
@@ -130,11 +397,11 @@ export const VOCAL_CUES: VocalCue[] = [
 ];
 
 export const STYLE_SUGGESTIONS: string[] = [
-  'Deep, iconic baritone thriller narrator, slow suspenseful Hinglish pacing with dramatic pauses',
-  'Intense cinematic trailer voice, resonant low-mid, deliberate tension',
+  'Close-mic studio condenser warmth, deep resonant baritone narrator, bold viral reel pacing',
+  'Intimate close-mic eerie thriller voice, slow suspenseful pacing with tense breaths',
+  'Warm close-mic breathy poetic female voice, gentle aesthetic reel delivery',
+  'Bright urgent creator hook, fast crisp social reel cadence',
   'Warm, unhurried documentary narrator',
-  'Crisp broadcast news anchor',
-  'Calm, reassuring customer guide',
 ];
 
 export const HINGLISH_DAY_ONE_SCRIPT = [
@@ -173,6 +440,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     title: 'Day One (Hinglish Male)',
     mode: 'single',
     engine: 'expressive',
+    language: 'hinglish',
     summary: 'Slow, suspenseful Hinglish survival narration in a deep baritone male voice.',
     singleVoice: 'Charon',
     singleStyle:
@@ -182,23 +450,37 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     script: HINGLISH_DAY_ONE_SCRIPT,
   },
   {
-    id: 'documentary-intro',
-    title: 'Documentary Opening',
+    id: 'hindi-suspense',
+    title: 'Hindi Narration',
     mode: 'single',
     engine: 'expressive',
-    summary: 'Poised single-speaker narration with a subtle breath pause.',
+    language: 'hindi',
+    summary: 'Devanagari Hindi storytelling in a deep male baritone voice.',
     singleVoice: 'Charon',
-    singleStyle: 'Warm, unhurried documentary narrator with subtle room presence',
-    speakerA: { name: 'Alex', voice: 'Puck', style: 'Enthusiastic podcast host' },
-    speakerB: { name: 'Sam', voice: 'Kore', style: 'Curious, articulate co-host' },
-    script:
-      'Before sunrise reaches the ridge, <breath> the weather station already records its first shift in pressure—two millibars over forty minutes, enough to redraw the coast by noon.',
+    singleStyle: 'Deep, grounded male Hindi narrator with measured suspenseful pauses',
+    speakerA: { name: 'Aarav', voice: 'Puck', style: 'Warm host' },
+    speakerB: { name: 'Meera', voice: 'Kore', style: 'Curious co-host' },
+    script: VOICE_LANGUAGES.find((l) => l.id === 'hindi')!.sampleScript,
+  },
+  {
+    id: 'urdu-story',
+    title: 'Urdu Storytelling',
+    mode: 'single',
+    engine: 'expressive',
+    language: 'urdu',
+    summary: 'Right-to-left Urdu script with refined diction and atmospheric pauses.',
+    singleVoice: 'Charon',
+    singleStyle: 'Deep, expressive male Urdu storyteller with measured, atmospheric pauses',
+    speakerA: { name: 'Zain', voice: 'Charon', style: 'Thoughtful host' },
+    speakerB: { name: 'Sana', voice: 'Kore', style: 'Articulate co-host' },
+    script: VOICE_LANGUAGES.find((l) => l.id === 'urdu')!.sampleScript,
   },
   {
     id: 'product-brief',
     title: 'Product Briefing',
     mode: 'single',
     engine: 'standard',
+    language: 'english',
     summary: 'Clean, high-clarity announcement ready for product tours.',
     singleVoice: 'Kore',
     singleStyle: 'Clear, professional product presenter',
@@ -212,6 +494,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     title: 'Two-Host Podcast',
     mode: 'dual',
     engine: 'expressive',
+    language: 'english',
     summary: 'Dual-speaker banter using natural backchanneling and laughter.',
     singleVoice: 'Kore',
     singleStyle: 'Clear, professional presenter',
@@ -394,12 +677,33 @@ export function parseDialogueLines(
   return turns;
 }
 
+export function buildEffectiveSpeechStyle(
+  userStyle: string,
+  languageId?: VoiceLanguageId,
+): string {
+  const trimmedStyle = userStyle.trim();
+  const lang = getLanguageOption(languageId);
+  if (!trimmedStyle) {
+    return lang.pronunciationCue;
+  }
+  const lower = trimmedStyle.toLowerCase();
+  if (lower.includes(lang.label.toLowerCase())) {
+    return trimmedStyle;
+  }
+  return `${lang.pronunciationCue}; ${trimmedStyle}`;
+}
+
 export function validateSpeechRequest(
   raw: Partial<SpeechGenerationInput>,
 ): { ok: true; normalized: SpeechGenerationInput } | { ok: false; error: string } {
   const mode: GenerationMode = raw.mode === 'dual' ? 'dual' : 'single';
   const engine: TtsEngineChoice =
     raw.engine === 'expressive' || raw.engine === 'standard' ? raw.engine : 'auto';
+  const language: VoiceLanguageId = VALID_LANGUAGE_IDS.has(
+    raw.language as VoiceLanguageId,
+  )
+    ? (raw.language as VoiceLanguageId)
+    : 'hinglish';
   const script = typeof raw.script === 'string' ? raw.script.trim() : '';
 
   if (!script) {
@@ -469,6 +773,7 @@ export function validateSpeechRequest(
     normalized: {
       mode,
       engine,
+      language,
       script,
       singleVoice,
       singleStyle,

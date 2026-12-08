@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
-import { formatDuration, GenerationMode, TtsModelId } from '../lib/voiceStudio';
+import {
+  formatDuration,
+  GenerationMode,
+  getLanguageOption,
+  TtsModelId,
+  VoiceGender,
+  VoiceLanguageId,
+} from '../lib/voiceStudio';
 import { formatBytes } from '../lib/audioWaveform';
 
 export interface VoiceTake {
@@ -8,6 +15,8 @@ export interface VoiceTake {
   createdAt: string;
   mode: GenerationMode;
   model: TtsModelId;
+  language?: VoiceLanguageId;
+  gender?: VoiceGender;
   voiceLabel: string;
   styleSummary: string;
   scriptPreview: string;
@@ -134,7 +143,7 @@ export function AudioMonitor({
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {take
-              ? `${take.voiceLabel} · 24 kHz WAV · ${formatBytes(take.byteLength)}`
+              ? `${take.voiceLabel}${take.gender ? ` · ${take.gender === 'male' ? 'Male' : 'Female'}` : ''} · ${getLanguageOption(take.language).label} · 24 kHz WAV · ${formatBytes(take.byteLength)}`
               : 'Preview and export generated audio'}
           </p>
         </div>
@@ -203,7 +212,12 @@ export function AudioMonitor({
             />
           )}
 
-          <p className="text-sm text-slate-700 line-clamp-2 mb-4">
+          <p
+            dir={getLanguageOption(take.language).direction}
+            className={`text-sm text-slate-700 line-clamp-2 mb-4 ${
+              getLanguageOption(take.language).direction === 'rtl' ? 'text-right' : ''
+            }`}
+          >
             {take.scriptPreview}
           </p>
 
